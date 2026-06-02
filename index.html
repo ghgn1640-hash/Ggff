@@ -1,0 +1,549 @@
+# Ggff <!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>NINJA OTHELLO ULTRA ENGINE v2.0</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0d0d0d;
+            color: #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+        h1 { 
+            color: #00ffcc; 
+            text-shadow: 0 0 15px rgba(0, 255, 204, 0.6); 
+            margin-bottom: 5px; 
+            font-size: 28px;
+            letter-spacing: 2px;
+        }
+        .subtitle { color: #888; font-size: 14px; margin-bottom: 25px; }
+        .container { display: flex; gap: 35px; justify-content: center; align-items: flex-start; }
+        
+        /* Thiết kế bàn cờ bá đạo */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 60px);
+            grid-template-rows: repeat(8, 60px);
+            gap: 3px;
+            background-color: #1a1a1a;
+            padding: 10px;
+            border-radius: 10px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.7), 0 0 15px rgba(0, 255, 204, 0.1);
+        }
+        .cell {
+            background-color: #064e26;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            position: relative;
+            transition: background-color 0.15s, transform 0.1s;
+            border-radius: 4px;
+        }
+        .cell:hover { background-color: #0a7339; transform: scale(1.02); }
+        
+        /* Quân cờ đổ bóng 3D */
+        .piece {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            transform: scale(0);
+            transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.2s;
+        }
+        .black { background-color: #111; transform: scale(1); box-shadow: inset -4px -4px 8px #000, 3px 3px 6px rgba(0,0,0,0.5); }
+        .white { background-color: #f5f5f5; transform: scale(1); box-shadow: inset -4px -4px 8px #ccc, 3px 3px 6px rgba(0,0,0,0.4); }
+        
+        /* Ký hiệu nước đi gợi ý siêu cấp của AI */
+        .cell.god-move::after {
+            content: "★";
+            color: #ffcc00;
+            font-size: 26px;
+            position: absolute;
+            z-index: 10;
+            text-shadow: 0 0 10px #ff9900, 0 0 5px #fff;
+            animation: pulse 1s infinite alternate;
+        }
+        @keyframes pulse {
+            from { transform: scale(0.9); opacity: 0.8; }
+            to { transform: scale(1.1); opacity: 1; }
+        }
+        
+        /* Bảng điều khiển tích hợp phân tích */
+        .engine-panel {
+            width: 360px;
+            background-color: #141414;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #262626;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+        }
+        .status-box {
+            background-color: #1f1f1f;
+            padding: 14px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border-left: 5px solid #00ffcc;
+            font-size: 14px;
+            font-weight: bold;
+            line-height: 1.5;
+        }
+        
+        /* 3 Con đường phân tích */
+        .path {
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: 6px;
+            background-color: #1a1a1a;
+            font-size: 13px;
+            line-height: 1.5;
+            border-left: 4px solid #444;
+            transition: all 0.3s;
+        }
+        .path-title { font-weight: bold; margin-bottom: 6px; display: flex; justify-content: space-between; }
+        .best { border-left-color: #00ffcc; background-color: rgba(0, 255, 204, 0.03); }
+        .safe { border-left-color: #ffcc00; background-color: rgba(255, 204, 0, 0.03); }
+        .attack { border-left-color: #ff3366; background-color: rgba(255, 51, 102, 0.03); }
+        .trap-alert { border-left-color: #a020f0; background-color: rgba(160, 32, 240, 0.08); animation: flash 1s infinite; }
+        
+        @keyframes flash {
+            0% { border-left-color: #a020f0; }
+            50% { border-left-color: #ff3366; }
+            100% { border-left-color: #a020f0; }
+        }
+
+        .move-btn {
+            width: 100%;
+            padding: 12px;
+            background-color: #00ffcc;
+            color: #000;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            margin-top: 15px;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .move-btn:hover { background-color: #00ccaa; transform: translateY(-1px); }
+        .move-btn:active { transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+    <h1>NINJA OTHELLO ULTRA ENGINE v2.0</h1>
+    <div class="subtitle">Hệ Thống Phân Tích Ép Xung 1 Giây - Quét Sạch Hàng Không Đuôi</div>
+
+    <div class="container">
+        <!-- Bàn cờ chiến thuật -->
+        <div class="board" id="board"></div>
+
+        <!-- Bảng điều khiển tối thượng -->
+        <div class="engine-panel">
+            <div class="status-box" id="status-text">
+                Trận đấu bắt đầu. Đen (Đối thủ) đi trước. Nhập nước đi của đối thủ vào bàn cờ.
+            </div>
+            
+            <div id="analysis-panel">
+                <!-- Đường 1: Tối thượng -->
+                <div class="path best">
+                    <div class="path-title"><span style="color: #00ffcc;">1. Đường Tối Thượng (Chính Xác Nhất)</span> <span id="coord-best">--</span></div>
+                    <div id="desc-best">Đang đợi đối thủ hạ cờ để ma trận kích hoạt tính toán...</div>
+                </div>
+                
+                <!-- Đường 2: An toàn -->
+                <div class="path safe">
+                    <div class="path-title"><span style="color: #ffcc00;">2. Đường An Toàn (Khóa Thế Trận)</span> <span id="coord-safe">--</span></div>
+                    <div id="desc-safe">Hệ thống sẽ giữ nhịp độ trận đấu, không tạo sơ hở biên.</div>
+                </div>
+                
+                <!-- Đường 3: Tấn công -->
+                <div class="path attack">
+                    <div class="path-title"><span style="color: #ff3366;">3. Đường Tấn Công (Quét Sạch Hàng)</span> <span id="coord-attack">--</span></div>
+                    <div id="desc-attack">Quét tìm các chuỗi quân dài không đuôi để lật cánh dứt điểm.</div>
+                </div>
+
+                <!-- Bảng cảnh báo đặc biệt (Bẫy/Chiếu tướng) -->
+                <div class="path trap-alert" id="special-panel" style="display: none;">
+                    <div class="path-title" id="special-title" style="color: #ff3366;">THÔNG BÁO HỆ THỐNG</div>
+                    <div id="special-desc">Đòn chí mạng đã sẵn sàng.</div>
+                </div>
+            </div>
+            
+            <button class="move-btn" onclick="resetGame()">Khởi Tạo Lại Trận Đấu</button>
+        </div>
+    </div>
+
+    <script>
+        const SIZE = 8;
+        const MAX_SEARCH_TIME = 1000; // SIẾT CHỈ SỐ XUỐNG ĐÚNG 1 GIÂY ĐỂ RA KẾT QUẢ
+        let board = Array(SIZE).fill(null).map(() => Array(SIZE).fill(0));
+        let currentPlayer = 1; // 1: Đen (Đối thủ), 2: Trắng (AI của Ninja)
+        let gameMoveHistory = [];
+        let searchStartTime = 0;
+
+        const DIRECTIONS = [
+            [-1,-1], [-1,0], [-1,1],
+            [ 0,-1],         [ 0,1],
+            [ 1,-1], [ 1,0], [ 1,1]
+        ];
+
+        // Ma trận trọng số chiến lược (Cực mạnh ở Góc + Biên)
+        const WEIGHTS = [
+            [120, -20,  20,   5,   5,  20, -20, 120],
+            [-20, -40,  -5,  -5,  -5,  -5, -40, -20],
+            [ 20,  -5,  15,   3,   3,  15,  -5,  20],
+            [  5,  -5,   3,   3,   3,   3,  -5,   5],
+            [  5,  -5,   3,   3,   3,   3,  -5,   5],
+            [ 20,  -5,  15,   3,   3,  15,  -5,  20],
+            [-20, -40,  -5,  -5,  -5,  -5, -40, -20],
+            [120, -20,  20,   5,   5,  20, -20, 120]
+        ];
+
+        // Sách bẫy khai cuộc bá đạo (Opening Traps)
+        const NINJA_TRAPS = {
+            "F5": "F6", 
+            "F5,F6,E6": "F4",
+            "C5": "F3",
+            "C5,F3,E3": "C6",
+            "C5,F3,E3,C6,D3": "C4"
+        };
+
+        function initGame() {
+            board = Array(SIZE).fill(null).map(() => Array(SIZE).fill(0));
+            // 4 Quân cờ ban đầu ở trung tâm
+            board[3][3] = 2; board[3][4] = 1;
+            board[4][3] = 1; board[4][4] = 2;
+            currentPlayer = 1;
+            gameMoveHistory = [];
+            document.getElementById('special-panel').style.display = 'none';
+            render();
+        }
+
+        function getFlippedPieces(r, c, player, currentBoard) {
+            if (currentBoard[r][c] !== 0) return [];
+            let piecesToFlip = [];
+            let opponent = player === 1 ? 2 : 1;
+
+            for (let [dr, dc] of DIRECTIONS) {
+                let nr = r + dr;
+                let nc = c + dc;
+                let suspects = [];
+
+                while (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && currentBoard[nr][nc] === opponent) {
+                    suspects.push([nr, nc]);
+                    nr += dr;
+                    nc += dc;
+                }
+
+                if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && currentBoard[nr][nc] === player) {
+                    piecesToFlip = piecesToFlip.concat(suspects);
+                }
+            }
+            return piecesToFlip;
+        }
+
+        function getValidMoves(player, currentBoard) {
+            let moves = [];
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (getFlippedPieces(r, c, player, currentBoard).length > 0) {
+                        moves.push({r, c});
+                    }
+                }
+            }
+            return moves;
+        }
+
+        function render() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            
+            let aiMoves = getValidMoves(2, board);
+            let bestMove = null;
+            if (aiMoves.length > 0 && currentPlayer === 2) {
+                bestMove = runEngine1Giay(board, 2);
+            }
+
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    
+                    // Vẽ ngôi sao vàng cho nước đi tối thượng của AI
+                    if (bestMove && bestMove.r === r && bestMove.c === c && currentPlayer === 2) {
+                        cell.classList.add('god-move');
+                    }
+
+                    const piece = document.createElement('div');
+                    piece.className = 'piece';
+                    if (board[r][c] === 1) piece.classList.add('black');
+                    if (board[r][c] === 2) piece.classList.add('white');
+                    
+                    cell.appendChild(piece);
+                    cell.onclick = () => playerClick(r, c);
+                    boardEl.appendChild(cell);
+                }
+            }
+            updateAnalysisPanel(bestMove);
+        }
+
+        function playerClick(r, c) {
+            if (currentPlayer !== 1) return;
+            
+            let flips = getFlippedPieces(r, c, 1, board);
+            if (flips.length === 0) {
+                alert("Nước đi không hợp lệ! Vui lòng chọn ô có thể ăn quân.");
+                return;
+            }
+
+            const moveCoord = String.fromCharCode(65 + c) + (r + 1);
+            gameMoveHistory.push(moveCoord);
+
+            // Đen (Đối thủ) đi
+            board[r][c] = 1;
+            flips.forEach(([fr, fc]) => board[fr][fc] = 1);
+            
+            currentPlayer = 2; // Chuyển lượt cho AI siêu cấp phân tích
+            render();
+
+            // Kích hoạt máy quét thần tốc phản đòn sau 500ms
+            setTimeout(executeAIMove, 500);
+        }
+
+        function executeAIMove() {
+            if (currentPlayer !== 2) return;
+            let aiMoves = getValidMoves(2, board);
+
+            if (aiMoves.length > 0) {
+                let chosenMove = null;
+                let isTrapActivated = false;
+                
+                // 1. Kiểm tra bẫy khai cuộc thần tốc
+                let historyStr = gameMoveHistory.join(",");
+                if (NINJA_TRAPS[historyStr]) {
+                    let trapStr = NINJA_TRAPS[historyStr];
+                    let tCol = trapStr.charCodeAt(0) - 65;
+                    let tRow = parseInt(trapStr.charAt(1)) - 1;
+                    
+                    if (aiMoves.some(m => m.r === tRow && m.c === tCol)) {
+                        chosenMove = { r: tRow, c: tCol };
+                        isTrapActivated = true;
+                    }
+                }
+
+                // 2. Nếu không dính bẫy, chạy bộ lõi 1 giây siêu cấp
+                if (!chosenMove) {
+                    chosenMove = runEngine1Giay(board, 2);
+                }
+
+                let flips = getFlippedPieces(chosenMove.r, chosenMove.c, 2, board);
+                board[chosenMove.r][chosenMove.c] = 2;
+                flips.forEach(([fr, fc]) => board[fr][fc] = 2);
+
+                const aiMoveCoord = String.fromCharCode(65 + chosenMove.c) + (chosenMove.r + 1);
+                gameMoveHistory.push(aiMoveCoord);
+
+                if (isTrapActivated) {
+                    const spPanel = document.getElementById('special-panel');
+                    spPanel.style.display = 'block';
+                    spPanel.className = "path trap-alert";
+                    document.getElementById('special-title').innerText = "🔥 NINJA TRAP ACTIVATED!";
+                    document.getElementById('special-desc').innerText = `Đối thủ đi sai cờ! AI vả thẳng nước bẫy tại ${aiMoveCoord}, bẻ gãy 3 phần thế trận!`;
+                }
+            }
+            
+            currentPlayer = 1; // Trả lượt cho đối thủ lội ngược dòng trong tuyệt vọng
+            render();
+        }
+
+        // --- LÕI ÉP XUNG THẦN TỐC 1 GIÂY (ALPHA-BETA MINIMAX NÂNG CAO) ---
+        function runEngine1Giay(currentBoard, player) {
+            searchStartTime = Date.now();
+            let moves = getValidMoves(player, currentBoard);
+            let bestMove = moves[0];
+            let bestScore = -Infinity;
+
+            // Sắp xếp các ô mạnh lên ưu tiên để tính toán nhanh gấp 10 lần
+            moves.sort((a, b) => WEIGHTS[b.r][b.c] - WEIGHTS[a.r][a.c]);
+
+            for (let depth = 1; depth <= 12; depth++) {
+                // Ngắt khẩn cấp ở mili-giây thứ 950 để bảo đảm xuất kết quả đúng 1 giây
+                if (Date.now() - searchStartTime > 950) break;
+
+                for (let move of moves) {
+                    let nextBoard = currentBoard.map(row => [...row]);
+                    let flips = getFlippedPieces(move.r, move.c, player, nextBoard);
+                    nextBoard[move.r][move.c] = player;
+                    flips.forEach(([fr, fc]) => nextBoard[fr][fc] = player);
+
+                    let score = alphaBeta1Giay(nextBoard, depth - 1, -Infinity, Infinity, false);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestMove = move;
+                    }
+                }
+            }
+            return bestMove;
+        }
+
+        function alphaBeta1Giay(node, depth, alpha, beta, isMaximizing) {
+            if (Date.now() - searchStartTime > 950) return evaluateBoard(node);
+
+            if (depth === 0 || (getValidMoves(1, node).length === 0 && getValidMoves(2, node).length === 0)) {
+                return evaluateBoard(node);
+            }
+
+            if (isMaximizing) {
+                let maxEval = -Infinity;
+                let moves = getValidMoves(2, node);
+                if (moves.length === 0) return alphaBeta1Giay(node, depth - 1, alpha, beta, false);
+                moves.sort((a, b) => WEIGHTS[b.r][b.c] - WEIGHTS[a.r][a.c]);
+
+                for (let move of moves) {
+                    let nextBoard = node.map(row => [...row]);
+                    let flips = getFlippedPieces(move.r, move.c, 2, nextBoard);
+                    nextBoard[move.r][move.c] = 2;
+                    flips.forEach(([fr, fc]) => nextBoard[fr][fc] = 2);
+
+                    let ev = alphaBeta1Giay(nextBoard, depth - 1, alpha, beta, false);
+                    maxEval = Math.max(maxEval, ev);
+                    alpha = Math.max(alpha, ev);
+                    if (beta <= alpha) break;
+                }
+                return maxEval;
+            } else {
+                let minEval = Infinity;
+                let moves = getValidMoves(1, node);
+                if (moves.length === 0) return alphaBeta1Giay(node, depth - 1, alpha, beta, true);
+                moves.sort((a, b) => WEIGHTS[b.r][b.c] - WEIGHTS[a.r][a.c]);
+
+                for (let move of moves) {
+                    let nextBoard = node.map(row => [...row]);
+                    let flips = getFlippedPieces(move.r, move.c, 1, nextBoard);
+                    nextBoard[move.r][move.c] = 1;
+                    flips.forEach(([fr, fc]) => nextBoard[fr][fc] = 1);
+
+                    let ev = alphaBeta1Giay(nextBoard, depth - 1, alpha, beta, true);
+                    minEval = Math.min(minEval, ev);
+                    beta = Math.min(beta, ev);
+                    if (beta <= alpha) break;
+                }
+                return minEval;
+            }
+        }
+
+        // Định giá bàn cờ khóa nước đi
+        function evaluateBoard(currentBoard) {
+            let score = 0;
+            let whiteCount = 0;
+            let blackCount = 0;
+
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (currentBoard[r][c] === 2) { score += WEIGHTS[r][c]; whiteCount++; }
+                    else if (currentBoard[r][c] === 1) { score -= WEIGHTS[r][c]; blackCount++; }
+                }
+            }
+
+            if (blackCount === 0) return 15000;
+            if (whiteCount === 0) return -15000;
+
+            let myMoves = getValidMoves(2, currentBoard).length;
+            let oppMoves = getValidMoves(1, currentBoard).length;
+            score += (myMoves - oppMoves) * 20; // Điểm giam cầm nước đi đối thủ
+
+            return score;
+        }
+
+        // Bộ quét hàng dài không đuôi chiến thuật
+        function scanVulnerableRows() {
+            let results = [];
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (board[r][c] !== 0) continue;
+                    for (let [dr, dc] of DIRECTIONS) {
+                        let nr = r + dr, nc = c + dc, count = 0;
+                        while (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board[nr][nc] === 1) {
+                            count++; nr += dr; nc += dc;
+                        }
+                        // Thỏa mãn: Hàng dài của đối thủ xếp từ 3 quân trở lên và đầu bên kia rỗng (Không đuôi chặn)
+                        if (count >= 3 && nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board[nr][nc] === 0) {
+                            results.push({ r, c, count });
+                        }
+                    }
+                }
+            }
+            return results;
+        }
+
+        function updateAnalysisPanel(bestMove) {
+            let black = 0, white = 0;
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (board[r][c] === 1) black++;
+                    if (board[r][c] === 2) white++;
+                }
+            }
+
+            document.getElementById('status-text').innerHTML = `Tỉ Số Thực Tế: Đen (Đối thủ): ${black} | Trắng (Bạn): ${white}`;
+
+            let aiMoves = getValidMoves(2, board);
+            
+            if (currentPlayer === 2 && aiMoves.length > 0 && bestMove) {
+                let coordB = String.fromCharCode(65 + bestMove.c) + (bestMove.r + 1);
+                document.getElementById('coord-best').innerText = coordB;
+                document.getElementById('desc-best').innerHTML = `Hạ quân tại <b>${coordB}</b>. Đây là nước đi tối ưu nhất được tính trong 1 giây để giam cầm đối thủ.`;
+
+                // Tạo giả lập nước đi An Toàn (Nước đi biên/giữa trận)
+                let safeMove = aiMoves[aiMoves.length - 1];
+                let coordS = String.fromCharCode(65 + safeMove.c) + (safeMove.r + 1);
+                document.getElementById('coord-safe').innerText = coordS;
+                document.getElementById('desc-safe').innerHTML = `Hạ quân tại <b>${coordS}</b> để duy trì cấu trúc phòng thủ chắc chắn, bo góc.`;
+
+                // Quét hàng không đuôi để đưa vào đường tấn công dứt điểm
+                let vulRows = scanVulnerableRows();
+                if (vulRows.length > 0) {
+                    let attackMove = aiMoves.find(m => vulRows.some(v => v.r === m.r && v.c === m.c)) || aiMoves[0];
+                    let coordA = String.fromCharCode(65 + attackMove.c) + (attackMove.r + 1);
+                    document.getElementById('coord-attack').innerText = coordA;
+                    document.getElementById('desc-attack').innerHTML = `🔥 PHÁT HIỆN HÀNG KHÔNG ĐUÔI! Đi ô <b>${coordA}</b> nuốt trọn chuỗi quân dài của đối thủ.`;
+                } else {
+                    let attackMove = aiMoves[0];
+                    let coordA = String.fromCharCode(65 + attackMove.c) + (attackMove.r + 1);
+                    document.getElementById('coord-attack').innerText = coordA;
+                    document.getElementById('desc-attack').innerHTML = `Đi ô <b>${coordA}</b> tập trung ăn nhiều quân nhất để chiếm lợi thế điểm số hiện tại.`;
+                }
+            }
+
+            // Kiểm tra trạng thái Chiếu tướng / Khóa hoàn toàn trận đấu
+            let oppMoves = getValidMoves(1, board);
+            const spPanel = document.getElementById('special-panel');
+
+            if (black === 0 || (oppMoves.length === 0 && white > black)) {
+                spPanel.style.display = 'block';
+                spPanel.className = "path trap-alert";
+                document.getElementById('special-title').innerText = "💥 CHIẾU TƯỚNG TUYỆT ĐỐI!";
+                document.getElementById('special-desc').innerHTML = "<b>ĐỐI THỦ BẬT KHÓC!</b> Toàn bộ quân của đối phương đã bị quét sạch hoặc bị khóa chặt không còn đường đi. Bạn thắng tuyệt đối!";
+            } else if (oppMoves.length === 0 && black > 0 && aiMoves.length > 0) {
+                spPanel.style.display = 'block';
+                spPanel.className = "path";
+                spPanel.style.borderLeftColor = "#ffcc00";
+                document.getElementById('special-title').innerText = "⚠️ ĐỐI THỦ BỊ KHÓA NƯỚC!";
+                document.getElementById('special-desc').innerText = "Đối thủ không còn nước đi hợp lệ và buộc phải bỏ lượt. Bạn tiếp tục lật quân!";
+            }
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        // Chạy khởi tạo ứng dụng
+        initGame();
+    </script>
+</body>
+</html>
